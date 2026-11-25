@@ -242,6 +242,18 @@ export default function OnboardingPage() {
             </div>
           )}
 
+          {plan.startsWith("business_") && (
+            <div style={{ border: "1px solid #E5E7EB", borderRadius: "12px", padding: "16px", backgroundColor: "#F9FAFB" }}>
+              <p style={labelStyle} className="font-display font-bold text-sm mb-2">Un último paso: danos acceso a tu perfil de Google</p>
+              <ol style={{ color: ink, opacity: 0.75 }} className="text-sm list-decimal pl-5 flex flex-col gap-1">
+                <li>Abre tu perfil en Google Maps o en business.google.com.</li>
+                <li>Entra a Configuración del perfil → Administradores → Agregar.</li>
+                <li>Agrega este correo como Administrador: <strong>{process.env.NEXT_PUBLIC_AGENCY_EMAIL || "j.guillermovg7@gmail.com"}</strong></li>
+              </ol>
+              <p style={{ color: ink, opacity: 0.5 }} className="text-xs mt-2">Sin este paso no podemos responder tus reseñas. Tu perfil sigue siendo tuyo y puedes quitarnos el acceso cuando quieras.</p>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={saving}
