@@ -24,22 +24,24 @@ async function googleToken() {
 }
 
 async function redactarRespuesta(loc, stars, comment) {
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-api-key": process.env.ANTHROPIC_API_KEY,
-      "anthropic-version": "2023-06-01",
+      "x-goog-api-key": process.env.GEMINI_API_KEY,
     },
     body: JSON.stringify({
-      model: "claude-haiku-5-5",
-      max_tokens: 250,
-      system: `Respondes reseñas de Google en nombre de ${loc.doctor_name} (${loc.specialty}). Tono: ${loc.tone}. Español de México, 2 a 3 frases, sin emojis. Nunca confirmes que la persona fue paciente ni menciones datos de salud. Si es una queja, agradece e invita a contactar por privado. Responde solo con el texto de la respuesta.`,
-      messages: [{ role: "user", content: `${stars} estrellas. Reseña: ${comment || "(sin texto)"}` }],
+      systemInstruction: {
+        parts: [{ text: `Respondes reseñas de Google en nombre de ${loc.doctor_name} (${loc.specialty}). Tono: ${loc.tone}. Español de México, 2 a 3 frases, sin emojis. Nunca confirmes que la persona fue paciente ni menciones datos de salud. Si es una queja, agradece e invita a contactar por privado. Responde solo con el texto de la respuesta.` }],
+      },
+      contents: [{ role: "user", parts: [{ text: `${stars} estrellas. Reseña: ${comment || "(sin texto)"}` }] }],
+      generationConfig: { maxOutputTokens: 800, temperature: 0.7 },
     }),
   });
   const j = await r.json();
-  return j.content?.[0]?.text?.trim() || null;
+  if (!r.ok || !j.candidates?.[0]?.content?.parts) console.error("GEMINI_FAIL", model, r.status, JSON.stringify(j).slice(0, 500));
+  return j.candidates?.[0]?.content?.parts?.map((p) => p.text).join("").trim() || null;
 }
 
 export async function GET(request) {
@@ -63,8 +65,9 @@ export async function GET(request) {
       for (const rv of reviews) {
         if (rv.reviewReply) continue;
         const { data: seen } = await supabaseAdmin
-          .from("gbp_reviews").select("review_id").eq("review_id", rv.reviewId).maybeSingle();
-        if (seen) continue;
+          .from("gbp_reviews").select("review_id,status").eq("review_id", rv.reviewId).maybeSingle();
+        if (seen && seen.status !== "error") continue;
+        if (seen) await supabaseAdmin.from("gbp_reviews").delete().eq("review_id", rv.reviewId);
         resumen.revisadas++;
 
         const stars = STARS[rv.starRating] || 0;
