@@ -23,25 +23,32 @@ async function googleToken() {
   return j.access_token;
 }
 
+export const maxDuration = 60;
+
 async function redactarRespuesta(loc, stars, comment) {
-  const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-goog-api-key": process.env.GEMINI_API_KEY,
-    },
-    body: JSON.stringify({
+  const body = JSON.stringify({
       systemInstruction: {
         parts: [{ text: `Respondes reseñas de Google en nombre de ${loc.doctor_name} (${loc.specialty}). Tono: ${loc.tone}. Español de México, 2 a 3 frases, sin emojis. Nunca confirmes que la persona fue paciente ni menciones datos de salud. Si es una queja, agradece e invita a contactar por privado. Responde solo con el texto de la respuesta.` }],
       },
       contents: [{ role: "user", parts: [{ text: `${stars} estrellas. Reseña: ${comment || "(sin texto)"}` }] }],
       generationConfig: { maxOutputTokens: 800, temperature: 0.7 },
-    }),
   });
-  const j = await r.json();
-  if (!r.ok || !j.candidates?.[0]?.content?.parts) console.error("GEMINI_FAIL", model, r.status, JSON.stringify(j).slice(0, 500));
-  return j.candidates?.[0]?.content?.parts?.map((p) => p.text).join("").trim() || null;
+  const modelos = [process.env.GEMINI_MODEL || "gemini-flash-latest", "gemini-2.5-flash"];
+  for (const model of modelos) {
+    for (let intento = 0; intento < 2; intento++) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        body,
+      });
+      const j = await r.json();
+      const texto = j.candidates?.[0]?.content?.parts?.map((p) => p.text).join("").trim();
+      if (r.ok && texto) return texto;
+      console.error("GEMINI_FAIL", model, r.status, JSON.stringify(j).slice(0, 500));
+      await new Promise((res) => setTimeout(res, 1500));
+    }
+  }
+  return null;
 }
 
 export async function GET(request) {
@@ -63,6 +70,7 @@ export async function GET(request) {
       const { reviews = [] } = await res.json();
 
       for (const rv of reviews) {
+        if (resumen.revisadas >= 8) break;
         if (rv.reviewReply) continue;
         const { data: seen } = await supabaseAdmin
           .from("gbp_reviews").select("review_id,status").eq("review_id", rv.reviewId).maybeSingle();
