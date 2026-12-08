@@ -31,9 +31,9 @@ async function redactarRespuesta(loc, stars, comment) {
         parts: [{ text: `Respondes reseñas de Google en nombre de ${loc.doctor_name} (${loc.specialty}). Tono: ${loc.tone}. Español de México, 2 a 3 frases, sin emojis. Nunca confirmes que la persona fue paciente ni menciones datos de salud. Si es una queja, agradece e invita a contactar por privado. Responde solo con el texto de la respuesta.` }],
       },
       contents: [{ role: "user", parts: [{ text: `${stars} estrellas. Reseña: ${comment || "(sin texto)"}` }] }],
-      generationConfig: { maxOutputTokens: 800, temperature: 0.7, thinkingConfig: { thinkingBudget: 0 } },
+      generationConfig: { maxOutputTokens: 2000, temperature: 0.7 },
   });
-  const modelos = [process.env.GEMINI_MODEL || "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  const modelos = [process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", "gemini-flash-latest"];
   for (const model of modelos) {
     for (let intento = 0; intento < 2; intento++) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
