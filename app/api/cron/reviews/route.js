@@ -31,9 +31,9 @@ async function redactarRespuesta(loc, stars, comment) {
         parts: [{ text: `Respondes reseñas de Google en nombre de ${loc.doctor_name} (${loc.specialty}). Tono: ${loc.tone}. Español de México, 2 a 3 frases, sin emojis. Nunca confirmes que la persona fue paciente ni menciones datos de salud. Si es una queja, agradece e invita a contactar por privado. Responde solo con el texto de la respuesta.` }],
       },
       contents: [{ role: "user", parts: [{ text: `${stars} estrellas. Reseña: ${comment || "(sin texto)"}` }] }],
-      generationConfig: { maxOutputTokens: 800, temperature: 0.7 },
+      generationConfig: { maxOutputTokens: 800, temperature: 0.7, thinkingConfig: { thinkingBudget: 0 } },
   });
-  const modelos = [process.env.GEMINI_MODEL || "gemini-flash-latest", "gemini-2.5-flash"];
+  const modelos = [process.env.GEMINI_MODEL || "gemini-2.5-flash", "gemini-2.5-flash-lite"];
   for (const model of modelos) {
     for (let intento = 0; intento < 2; intento++) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -42,8 +42,10 @@ async function redactarRespuesta(loc, stars, comment) {
         body,
       });
       const j = await r.json();
-      const texto = j.candidates?.[0]?.content?.parts?.map((p) => p.text).join("").trim();
-      if (r.ok && texto) return texto;
+      const texto = j.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text).join("").trim();
+      const valido = texto && texto.length >= 20 && texto.length <= 600 && !/[*#]/.test(texto) && (texto.match(/\n/g) || []).length <= 2 && /^[A-ZÁÉÍÓÚÑ¡¿"]/.test(texto);
+      if (r.ok && valido) return texto;
+      if (r.ok && texto) console.error("GEMINI_INVALIDO", model, texto.slice(0, 200));
       console.error("GEMINI_FAIL", model, r.status, JSON.stringify(j).slice(0, 500));
       await new Promise((res) => setTimeout(res, 1500));
     }
